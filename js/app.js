@@ -3,7 +3,7 @@ const APP_SRC = document.currentScript ? document.currentScript.src : location.h
 document.addEventListener("DOMContentLoaded", async () => {
   const body = document.body, base = body.dataset.base || "", v = document.getElementById("view");
   let ACCIDENTS = [];
-  const KEY = "leakbase", ITEMS = ["계정정보", "금융정보", "연락처", "신원정보", "위치·이용기록"];
+  const KEY = "leakbase-ai", ITEMS = ["계정정보", "금융정보", "연락처", "신원정보", "위치·이용기록"];
   const DEF = () => ({ favs: [], recent: [], services: [], checks: {}, cmp: [] });
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
