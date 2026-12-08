@@ -18,7 +18,7 @@ let ready; // 한 번만 초기화
 let locked = false; // 로그인 계정이 바뀐 뒤에는 새로고침 전까지 쓰지 않는다(옛 값이 새 계정 문서에 쓰이는 것을 막는다)
 const init = () => ready || (ready = (async () => {
   const [A, Au, F] = await Promise.all([import(CDN + "firebase-app.js"), import(CDN + "firebase-auth.js"), import(CDN + "firebase-firestore.js")]);
-  const app = A.initializeApp(CONFIG), auth = Au.getAuth(app);
+  const app = A.initializeApp(CONFIG, "leakbase-ai"), auth = Au.getAuth(app);
   await auth.authStateReady();                       // 이 브라우저에 저장된 익명 ID가 있으면 그대로 쓴다
   if (!auth.currentUser) await Au.signInAnonymously(auth);
   return { F, Au, auth, ref: F.doc(F.getFirestore(app), "users", auth.currentUser.uid) };
