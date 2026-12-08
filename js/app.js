@@ -98,12 +98,15 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
   const toggleCheck = (id, i, on) => { const c = new Set(db.checks[id] || []); on ? c.add(i) : c.delete(i); db.checks[id] = [...c]; save(); };
   const prog = (a) => (db.checks[a.id] || []).filter((i) => i < a.actions.length).length;
+  // 처리 완료 도장: 저장하지 않고 체크 수로 계산한다
+  const isDone = (a) => prog(a) === a.actions.length;
+  const stamp = (a) => `<p class="stamp"${isDone(a) ? "" : " hidden"}>처리 완료</p>`;
   const checkList = (a) => `<div class="checklist">${a.actions.map((t, i) => `<label><input type="checkbox" data-id="${a.id}" data-i="${i}" ${(db.checks[a.id] || []).includes(i) ? "checked" : ""}> ${t}</label>`).join("")}</div>`;
 
   // ── 데이터 불러오기·점검 (7주차) ──
   const DATA_URL = base + "data/accidents.json";
   // v22: 사고별 관련 뉴스(수기로 모은 기사 링크). 못 불러와도 목록·상세는 그대로 동작하고 뉴스 표시만 숨긴다.
-  const NEWS_URL = base + "data/news.json?v=23";
+  const NEWS_URL = base + "data/news.json?v=24";
   let NEWS = {};
   const newsOf = (id) => (Array.isArray(NEWS[id]) ? NEWS[id].filter((n) => n && n.title && /^https?:\/\//i.test(n.url)) : []);
   const newsPanel = (a) => {
@@ -161,6 +164,23 @@ document.addEventListener("DOMContentLoaded", async () => {
   const isDummy = (a) => a.meta?.kind === "dummy" || /^DM-/.test(a.id);
   const FLASK = I('<path d="M9 3h6M10 3v6l-5.5 9.2A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.8L14 9V3M7.5 15h9"/>');
   const srcChip = (a) => isDummy(a) ? `<span class="chip src dummy" role="img" aria-label="가상(더미) 데이터" title="가상(더미) 데이터">${FLASK}</span>` : `<span class="chip src">${a.meta?.source === "api" ? "API" : "JSON"}</span>`;
+  // AI에게 물어보기: 외부 AI에 붙여 넣을 질문을 만든다(실제 사고만, 개인 저장값은 넣지 않음)
+  const aiPrompt = (a) => {
+    const none = "정보 없음";
+    const date = a.incidentDate ? "발생일: " + a.incidentDate : a.disclosedDate ? "공개일(발생일 정보 없음): " + a.disclosedDate : "발생일: " + none;
+    const items = a.leakedData.join(", ") || a.leakedCategories.join(", ") || none;
+    const urls = a.sources.map((x) => x.url).filter(Boolean).join("\n") || none;
+    return `너는 개인정보 유출 사고를 쉬운 말로 설명하는 정보보안 안내자야. 아래 공개된 사고 정보만 근거로 답하고, 모르는 내용은 추측하지 말고 모른다고 말해줘.
+[사고 정보]
+사고명: ${a.title || none}
+기업·기관: ${a.company || none}
+${date}
+유출 항목: ${items}
+출처 URL:
+${urls}
+질문 1) 어떤 일인지 3문장으로 요약해줘. 2) 이용자가 지금 해야 할 일 3가지를 알려줘. 3) 공식 출처에서 직접 확인할 내용을 알려줘.`;
+  };
+  const aiPanel = (a) => isDummy(a) ? "" : `<section class="panel"><h2>AI에게 물어보기</h2><p class="small muted">질문을 복사한 뒤 외부 AI에 붙여 넣어 주세요.</p><pre class="ai-preview" id="aiq" tabindex="0">${esc(aiPrompt(a))}</pre><div class="row"><button type="button" class="button small-button" id="aicopy">질문 복사</button><a class="button small-button" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">외부 AI 열기</a></div><p class="notice">AI 답변은 참고용이에요. 정확한 내용은 공식 출처를 확인하세요.</p></section>`;
   const overview = (a) => {
     const fmt = a.affectedCount == null ? null : a.affectedCount.toLocaleString() + a.affectedUnit;
     const rows = [["기업·기관", a.company, "company"], ["발생일", a.incidentDate, "incidentDate"], ["공개일", a.disclosedDate, "disclosedDate"], ["피해 규모", fmt, "affectedCount"], ["유출 항목", a.leakedCategories.join(", ") || null, "leakedCategories"], ["유출 상세", a.leakedData.join(", ") || null, "leakedData"], ["유형", a.incidentType, "incidentType"], ["원인", a.cause, "cause"], ["제재", a.penalty, "penalty"]];
@@ -234,7 +254,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   };
   // 저장 서버(Firebase) 읽기: 4초 안에 안 오면 포기하고 사고 JSON만으로 동작한다. 실패해도 오류를 던지지 않고 null을 돌려준다.
   const loadCloud = async () => {
-    try { const m = await import(new URL("cloud.js?v=23", APP_SRC).href); const d = await m.load(); if (!cloudOn) return null; cloud = m; return d || {}; }
+    try { const m = await import(new URL("cloud.js?v=24", APP_SRC).href); const d = await m.load(); if (!cloudOn) return null; cloud = m; return d || {}; }
     catch (e) { console.error(e); return null; }
   };
   const withTimeout = (p, ms) => new Promise((res) => { const t = setTimeout(() => { cloudOn = false; res(null); }, ms); p.then((d) => { clearTimeout(t); res(d); }); });
@@ -366,12 +386,17 @@ ${overview(a)}
 <section class="panel"><h2>사고 내용</h2><p>${esc(a.summary)}</p></section>
 <section class="panel"><h2>출처</h2>${isDummy(a) ? '<p class="small">이 사고는 실습용 가상(더미) 데이터로, 실제 사건이 아니라서 출처가 없어요.</p>' : ""}${a.sources.map((x) => `<p class="small"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.org)}</a> · ${esc(x.type)}${x.checkedAt ? " · 열람 " + x.checkedAt : ""}</p>`).join("")}<p class="notice">분야·유출 항목 분류와 요약은 팀 검토 전 초안입니다.</p></section>
 ${newsPanel(a)}
-<section class="panel"><h2>대응 체크리스트</h2><p class="small muted">이 사고의 피해를 줄이기 위해 할 일이에요. 체크한 내용은 저장돼요. 관심을 눌러 저장하면 조치 현황에서 모아볼 수 있어요.</p>${checkList(a)}<div class="row"><a class="button small-button" href="${P("checklist.html")}">조치 현황 보기</a></div><p class="small help-link">피해가 의심되면 <a href="${P("help.html")}">신고·상담처</a>를 확인해 보세요.</p></section>
+<section class="panel"><h2>대응 체크리스트</h2>${stamp(a)}<p class="small muted">이 사고의 피해를 줄이기 위해 할 일이에요. 체크한 내용은 저장돼요. 관심을 눌러 저장하면 조치 현황에서 모아볼 수 있어요.</p>${checkList(a)}<div class="row"><a class="button small-button" href="${P("checklist.html")}">조치 현황 보기</a></div><p class="small help-link">피해가 의심되면 <a href="${P("help.html")}">신고·상담처</a>를 확인해 보세요.</p></section>
+${aiPanel(a)}
 ${sim.length ? `<section class="panel"><h2>비슷한 사고</h2><p class="small muted">같은 분야에서 유형·유출 항목이 비슷한 사고예요.</p><div class="similar">${sim.map((x) => card(x, "mini")).join("")}</div></section>` : ""}
 `;
       const label = () => { const on = fav(), t = on ? "저장됨, 누르면 관심 저장을 해제해요" : "관심 저장"; const f = $("favb"); f.setAttribute("aria-pressed", on); f.setAttribute("aria-label", t); f.title = t; }; label();
       $("favb").onclick = () => { const on = !fav(); db.favs = on ? [a.id, ...db.favs] : db.favs.filter((i) => i !== a.id); const ok = save(); label(); if (ok) notify(on ? "관심 사고에 저장했어요" : "관심 저장을 해제했어요"); };
       const nm = $("newsmore"); if (nm) nm.onclick = () => { v.querySelectorAll(".news-extra").forEach((e) => { e.hidden = false; }); nm.remove(); };
+      const ac = $("aicopy"); if (ac) ac.onclick = async () => {
+        try { await navigator.clipboard.writeText(aiPrompt(a)); notify("질문을 복사했어요"); }
+        catch (err) { getSelection().selectAllChildren($("aiq")); notify("복사하지 못했어요. 선택된 질문을 직접 복사해 주세요", 4000); }
+      };
       cmpBar(); // 비교함 담기는 위의 공통 클릭 처리와 하단 바가 맡는다
       // 공유: id만 담은 주소를 보냄(휴대폰은 공유 창, 아니면 주소 복사). 출발 화면 같은 탐색 맥락은 빼고 공유
       $("shareb").onclick = async () => {
@@ -381,7 +406,7 @@ ${sim.length ? `<section class="panel"><h2>비슷한 사고</h2><p class="small 
           else { await navigator.clipboard.writeText(url); notify("사고 주소를 복사했어요"); }
         } catch (err) { if (err.name !== "AbortError") notify("공유하지 못했어요. 주소창의 주소를 복사해 주세요"); }
       };
-      v.onchange = (e) => { if (e.target.dataset.i) toggleCheck(a.id, +e.target.dataset.i, e.target.checked); };
+      v.onchange = (e) => { if (e.target.dataset.i) { toggleCheck(a.id, +e.target.dataset.i, e.target.checked); v.querySelector(".stamp").hidden = !isDone(a); } };
     },
 
     compare() {
@@ -502,7 +527,7 @@ ${C.map(([n, d, tel, url, desc]) => `<article class="panel contact"><div class="
       const L = db.favs.map(find).filter(Boolean);
       if (!L.length) { v.innerHTML = empty("관심 사고를 저장하면 조치 현황을 모아볼 수 있어요.", `<a class="button small-button" href="${P("list.html")}">사고 둘러보기</a>`); return; }
       const done = L.filter((a) => prog(a) === a.actions.length).length;
-      v.innerHTML = `<p class="small muted">관심 저장한 사고의 할 일을 모아 보는 곳이에요.</p><section class="panel soft"><h2>전체 진행</h2><strong>${L.length}건 중 ${done}건 완료</strong></section>${L.map((a) => `<section class="panel"><div class="panel-title"><strong>${a.title}</strong><span class="chip">${prog(a)}/${a.actions.length}</span></div>${checkList(a)}<a class="button small-button" href="${P("detail.html")}?id=${a.id}">상세 보기</a></section>`).join("")}<p class="notice">모든 항목을 완료해도 안전하다는 뜻은 아닙니다.</p>`;
+      v.innerHTML = `<p class="small muted">관심 저장한 사고의 할 일을 모아 보는 곳이에요.</p><section class="panel soft"><h2>전체 진행</h2><strong>${L.length}건 중 ${done}건 완료</strong></section>${L.map((a) => `<section class="panel"><div class="panel-title"><strong>${a.title}</strong><span class="chip">${prog(a)}/${a.actions.length}</span></div>${stamp(a)}${checkList(a)}<a class="button small-button" href="${P("detail.html")}?id=${a.id}">상세 보기</a></section>`).join("")}<p class="notice">모든 항목을 완료해도 안전하다는 뜻은 아닙니다.</p>`;
       v.onchange = (e) => { if (e.target.dataset.i) { toggleCheck(e.target.dataset.id, +e.target.dataset.i, e.target.checked); pages.checklist(); } };
     }
   };

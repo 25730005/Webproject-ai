@@ -296,3 +296,8 @@ input[type=checkbox], input[type=radio] { accent-color:var(--accent); }
 .more-btn { margin:8px 0 0 24px; padding:5px 14px; border:1px solid var(--line2); border-radius:999px; background:none; color:var(--accent); font-size:13px; cursor:pointer; }
 .news-hint { margin:10px 0 0; }
 .card-meta .news-n { font-weight:700; color:var(--accent); }
+/* AI에게 물어보기: 질문 미리보기 */
+.ai-preview { max-height:180px; overflow:auto; margin:8px 0; padding:10px; border:1px solid var(--line); border-radius:8px; background:var(--soft); font-family:inherit; font-size:12px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
+/* 처리 완료 도장 */
+.stamp { display:inline-block; margin:6px 0; padding:4px 12px; border:3px double var(--accent); border-radius:8px; color:var(--accent); font-weight:800; transform:rotate(-5deg); }
+.stamp[hidden] { display:none; }
