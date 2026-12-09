@@ -9,7 +9,7 @@ st.warning("개인정보가 담긴 PDF는 올리지 마세요. 파일은 Streaml
 pdf = st.file_uploader("PDF 파일 1개", type="pdf")
 header_height = st.number_input("머리말 높이 (0이면 안 자름)", min_value=0, max_value=400, value=80, step=10)
 footer_height = st.number_input("꼬리말 높이 (0이면 안 자름)", min_value=0, max_value=400, value=80, step=10)
-st.caption("80은 교안의 논문 예제 값이에요. 본문이 잘리면 값을 줄여 주세요.")
+st.caption("기본값은 80이에요. 본문이 잘리면 값을 줄여 주세요.")
 
 if pdf:
     texts, has_text = [], False
